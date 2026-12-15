@@ -1,0 +1,82 @@
+# SS Code Hub
+
+## Site boundaries
+
+- `/` is a native Next.js page at `src/app/page.tsx`. It renders the original homepage experience (hero, engineering sections, services, showcase, plans, FAQ, studio, careers) from modules ported into `src/homepage/`, together with the same Header and Footer used across the rest of the site. On the homepage, the shared header and footer calls to action open the existing project brief and UPI payment panels. The homepage keeps its own imported stylesheet, loaded only on that route; the shared chrome's global styles plus homepage-only utilities live in `src/ui/home-chrome.css`. Those utilities use low-specificity scoping and the footer is wrapped separately from `<main>`, so the original page sections keep their imported layout. Scroll-reveal animations mount only after checking reduced-motion preference on the client. `src/homepage/data.ts` re-exports the studio data from `sscode/src/data.ts`, the same source used by the new pages. The upstream repository, its licences, tests and lockfile remain untouched in `sscode/`.
+- `src/app/(site)/` holds the other page routes, which keep their own layout: the shared `src/ui/header.tsx`, `src/ui/footer.tsx` and a route-group-specific load of `src/app/globals.css` and `src/ui/chrome.css`. `/explore` is the directory entry point. Header/footer project and payment links navigate to `/contact` and `/pay` everywhere except the homepage, where they open its panels.
+- `src/app/layout.tsx` only defines the document shell, metadata defaults and local font preloads. `/not-found` is self-contained and exports to `out/404.html`. `src/app/sitemap.ts` statically generates `out/sitemap.xml`.
+- Legacy route redirects and the two `/Research/*` case-alias rewrites live in `public/_redirects` (copied into `out/_redirects`), while security and caching headers live in `public/_headers`. Static `*.html` aliases (for example `/about.html`) are handled automatically by Cloudflare Pages Pretty URLs.
+- `/api/research` and `/api/health` are implemented as **Cloudflare Pages Functions** in `functions/api/` using pure TypeScript (`src/lib/research.ts`) with no database required.
+- The homepage’s published title, description, canonical URL and JSON-LD graph are emitted by its route metadata, matching the imported site’s content.
+
+## Deploy to Cloudflare Pages
+
+The root app is configured as a Next.js static export (`output: 'export'`, `images: { unoptimized: true }`) outputting to `out/`, paired with Cloudflare Pages Functions in `functions/`.
+
+### Git integration (recommended)
+
+Connect this repository in **Cloudflare Dashboard → Workers & Pages → Create → Pages**, and configure:
+
+- **Framework preset**: `Next.js (Static HTML Export)` (or `None`)
+- **Root directory**: `/` (repository root)
+- **Build command**: `npm run build`
+- **Build output directory**: `out`
+- **Node version**: `22` (also pinned via `.node-version`)
+
+Optional build environment variables:
+
+- `NEXT_PUBLIC_INTERN_PORTAL_URL` (or `INTERN_PORTAL_URL` / `VITE_INTERN_PORTAL_URL`) — HTTPS sign-in URL for `/intern-login` and the homepage intern drawer.
+- `NEXT_PUBLIC_STUDIO_ADMIN_PORTAL_URL` (or `STUDIO_ADMIN_PORTAL_URL`) — HTTPS replacement admin sign-in URL for `/admin`.
+
+### Direct upload / CLI
+
+```bash
+npm ci
+npm run build
+npx wrangler pages deploy out
+```
+
+`wrangler.jsonc` at the repository root sets `pages_build_output_dir` to `./out`. Cloudflare Pages automatically compiles and deploys `functions/api/research.ts` and `functions/api/health.ts` alongside `out/`.
+
+> **Note:** `sscode/wrangler.jsonc` belongs to the archived standalone Vite app in `sscode/`, not the root Next.js site.
+
+## Running and checking locally
+
+Install root dependencies with `npm ci` and run `npm run dev`. To validate a production export:
+
+```bash
+npx next typegen
+npm run typecheck
+npm run lint
+npm run build
+```
+
+You can preview the exact Cloudflare Pages build (including `_redirects`, `_headers`, and `functions/`) locally with:
+
+```bash
+npx wrangler pages dev out
+```
+
+The Playwright browser checks live in `checks/` and run against a running preview (default `http://127.0.0.1:3000`, override with `APP_URL`, no trailing slash) using the upstream Playwright install (`npm ci --prefix sscode`, `npx playwright install --with-deps chromium`):
+
+- `node checks/home.mjs` verifies homepage metadata/JSON-LD, shared header/footer, legacy home aliases, panels, and cross-page navigation.
+- `node checks/home-modules.mjs` exercises the homepage’s interactive modules at desktop, tablet and phone widths.
+- `node checks/pages.mjs --axe 1440 390` checks routes, accessibility, overflow, image loading, links and sitemap.
+- `node checks/interactions.mjs --axe 320 390 1440` exercises navigation, search, brief composer, showcase, FAQ, calculators, and UPI checkout.
+
+## Missing binary assets from the original zip
+
+The uploaded `upgrade-sscode-web-pages.zip` archive contained source and text files only. Before going live, copy the studio’s real binary assets into `public/`:
+
+- `public/type/` — `geist.woff2`, `geist-ext.woff2`, `instrument-sans.woff2`, `instrument-sans-ext.woff2`, `jetbrains-mono.woff2`, `jetbrains-mono-ext.woff2`
+- `public/work/` — project screenshots (`.webp`, `-640.webp`, `.avif`, `-640.avif`), `stage*`, and `swapnil-128.{webp,avif}`
+- `public/mark/` — `assembly.webp`, `assembly-640.webp`, `assembly-960.webp`, `parts.webp`, `turn.webp`, `turn-expanded.webp`
+- `public/art/` — page illustrations and `public/art/small/` mobile renditions (`archive`, `browser`, `city`, `commerce`, `founder`, `handbook`, `mobile`, `pass`, `relay`, `system`, `alpha`)
+- `public/assets/docs/` — `web Development Percentage.pdf`, `app Development Percentage.pdf`
+- `public/og.jpg`, `public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png`
+
+## Handoffs and content
+
+Project briefs and applications are local compositions handed off to WhatsApp, email or the studio’s published Google Form. Plan prices and project details come from the upstream studio data (`sscode/src/data.ts`). UPI transfers use the imported destination; receipts are pending manual verification, not proof of settlement. The published Premium web percentages sum to 100.01% because of displayed rounding; those figures are retained.
+
+The portrait is the studio’s published photo of Swapnil Shinde. The Bibi Ka Maqbara photo is [Sameer g, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Bibi-Ka-Maqbara-front.JPG), [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/); cropped and toned WebP renditions keep that licence. Other new illustrations are artwork, not documentary photos of premises or people. `src/homepage/` is a port of the studio’s own modules for the homepage; upstream source and type licences remain under `sscode/` and `public/licenses/`.
